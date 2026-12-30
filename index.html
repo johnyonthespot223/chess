@@ -3,21 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>JSNegamax Pro — Analysis & Arrow Overlay</title>
+  <title>JSNegamax Coach — Board Analyzer</title>
   <style>
     :root {
-      --bg: #0b0f17;
-      --panel: #131a26;
-      --border: #1f2b3e;
-      --accent: #00e5ff;
-      --accent-dim: rgba(0, 229, 255, 0.15);
-      --green: #00ff88;
-      --text: #e6edf3;
-      --muted: #8b949e;
-      --sq-light: #2b384e;
-      --sq-dark: #182130;
-      --sq-selected: rgba(0, 229, 255, 0.45);
-      --sq-last: rgba(0, 229, 255, 0.22);
+      --bg: #161512;
+      --panel: #262421;
+      --border: #383531;
+      --text: #f0f0f0;
+      --muted: #9e9b97;
+      --accent: #629924;
+      --cyan: #00b8d4;
+      --sq-light: #eeeed2;
+      --sq-dark: #769656;
+      --sq-selected: rgba(246, 246, 105, 0.72);
+      --sq-last: rgba(246, 246, 105, 0.45);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -30,47 +29,96 @@
       flex-direction: column;
       align-items: center;
       min-height: 100vh;
-      padding: 12px;
-      gap: 12px;
+      padding: 10px;
+      gap: 10px;
     }
 
     header {
       width: 100%;
-      max-width: 440px;
+      max-width: 460px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       background: var(--panel);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 10px 14px;
+      border-radius: 8px;
+      padding: 8px 12px;
     }
 
     .title {
-      font-size: 1rem;
+      font-size: 0.95rem;
       font-weight: 700;
-      letter-spacing: 0.5px;
-      color: var(--accent);
+      color: #ffffff;
     }
 
-    .status-badge {
+    .turn-pill {
       font-size: 0.78rem;
+      font-weight: 700;
       padding: 4px 10px;
-      border-radius: 999px;
-      background: var(--accent-dim);
-      color: var(--accent);
-      font-weight: 600;
+      border-radius: 6px;
+      background: #36332f;
+      color: #f0f0f0;
     }
+
+    /* Eval Bar + Board Row */
+    .stage {
+      width: 100%;
+      max-width: 460px;
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+
+    .eval-bar {
+      width: 26px;
+      background: #1b1a18;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    .eval-fill-white {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 50%;
+      background: #f5f5f5;
+      transition: height 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .eval-bar.flipped .eval-fill-white {
+      bottom: auto;
+      top: 0;
+    }
+
+    .eval-label {
+      position: relative;
+      z-index: 2;
+      font-size: 0.62rem;
+      font-weight: 800;
+      text-align: center;
+      padding: 4px 1px;
+      line-height: 1.1;
+    }
+
+    .eval-label.top { color: #f5f5f5; }
+    .eval-label.bottom { color: #161512; }
+    .eval-bar.flipped .eval-label.top { color: #161512; }
+    .eval-bar.flipped .eval-label.bottom { color: #f5f5f5; }
 
     .board-container {
       position: relative;
-      width: 100%;
-      max-width: 440px;
+      flex: 1;
       aspect-ratio: 1 / 1;
-      border: 2px solid var(--border);
-      border-radius: 10px;
+      border-radius: 6px;
       overflow: hidden;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
       touch-action: manipulation;
     }
 
@@ -92,13 +140,12 @@
     }
 
     .sq {
+      position: relative;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: clamp(26px, 8.5vw, 42px);
       cursor: pointer;
       user-select: none;
-      position: relative;
     }
 
     .sq.light { background: var(--sq-light); }
@@ -106,173 +153,202 @@
     .sq.last-move { box-shadow: inset 0 0 0 999px var(--sq-last); }
     .sq.selected { box-shadow: inset 0 0 0 999px var(--sq-selected); }
 
+    .sq img.piece {
+      width: 86%;
+      height: 86%;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
     .sq.legal::after {
       content: "";
-      width: 26%;
-      height: 26%;
+      width: 28%;
+      height: 28%;
       border-radius: 50%;
-      background: rgba(0, 229, 255, 0.55);
+      background: rgba(20, 20, 20, 0.25);
       position: absolute;
+      z-index: 5;
     }
 
-    .piece-w {
-      color: #ffffff;
-      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
+    .sq.legal.has-piece::after {
+      width: 86%;
+      height: 86%;
+      background: transparent;
+      border: 4px solid rgba(20, 20, 20, 0.28);
     }
 
-    .piece-b {
-      color: #7dd3fc;
-      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.95);
+    .coord-rank {
+      position: absolute;
+      top: 2px;
+      left: 3px;
+      font-size: 0.58rem;
+      font-weight: 700;
+      pointer-events: none;
     }
+
+    .coord-file {
+      position: absolute;
+      bottom: 1px;
+      right: 3px;
+      font-size: 0.58rem;
+      font-weight: 700;
+      pointer-events: none;
+    }
+
+    .sq.light .coord-rank, .sq.light .coord-file { color: var(--sq-dark); }
+    .sq.dark .coord-rank, .sq.dark .coord-file { color: var(--sq-light); }
 
     .controls {
       width: 100%;
-      max-width: 440px;
+      max-width: 460px;
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
+      gap: 6px;
     }
 
     button {
       background: var(--panel);
       color: var(--text);
       border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px 6px;
-      font-size: 0.78rem;
-      font-weight: 600;
+      border-radius: 6px;
+      padding: 9px 4px;
+      font-size: 0.76rem;
+      font-weight: 700;
       cursor: pointer;
     }
 
     button.active {
-      background: var(--accent-dim);
+      background: #2f4219;
       border-color: var(--accent);
-      color: var(--accent);
+      color: #b7e87b;
     }
 
     .panel {
       width: 100%;
-      max-width: 440px;
+      max-width: 460px;
       background: var(--panel);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px 14px;
+      border-radius: 8px;
+      padding: 10px 12px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 7px;
     }
 
     .metrics {
       display: flex;
       justify-content: space-between;
-      font-size: 0.78rem;
+      font-size: 0.75rem;
       color: var(--muted);
       border-bottom: 1px solid var(--border);
       padding-bottom: 6px;
     }
 
-    .metrics span strong {
-      color: var(--accent);
-    }
+    .metrics strong { color: #ffffff; }
 
     .legend {
       display: flex;
       gap: 14px;
-      font-size: 0.74rem;
+      font-size: 0.72rem;
       color: var(--muted);
     }
 
-    .legend span {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-    }
-
-    .dot-green {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--green);
-      display: inline-block;
-    }
-
-    .dot-cyan {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--accent);
-      display: inline-block;
-    }
+    .legend span { display: flex; align-items: center; gap: 5px; }
+    .dot-best { width: 9px; height: 9px; border-radius: 50%; background: #15803d; display: inline-block; }
+    .dot-reply { width: 9px; height: 9px; border-radius: 50%; background: #0284c7; display: inline-block; }
 
     .best-line {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.82rem;
-      color: var(--green);
+      font-size: 0.8rem;
+      color: #9ce052;
+      font-weight: 600;
     }
 
     .reasons {
       list-style: none;
       display: flex;
       flex-direction: column;
-      gap: 5px;
-      font-size: 0.84rem;
+      gap: 4px;
+      font-size: 0.82rem;
       line-height: 1.35;
+      color: #dcdad7;
     }
 
     .reasons li::before {
-      content: "▸ ";
-      color: var(--accent);
+      content: "• ";
+      color: #9ce052;
+      font-weight: bold;
     }
   </style>
 </head>
 <body>
   <header>
-    <div class="title">JSNEGAMAX PRO</div>
-    <div class="status-badge" id="status">White to Move</div>
+    <div class="title">JSNegamax Coach</div>
+    <div class="turn-pill" id="status">White to Move</div>
   </header>
 
-  <div class="board-container">
-    <div class="board-wrap" id="board"></div>
-    <svg id="arrow-layer" viewBox="0 0 800 800" preserveAspectRatio="none">
-      <defs>
-        <marker id="arrowhead-best" markerWidth="4" markerHeight="4" refX="2.5" refY="2" orient="auto">
-          <polygon points="0 0, 4 2, 0 4" fill="#00ff88" />
-        </marker>
-        <marker id="arrowhead-reply" markerWidth="4" markerHeight="4" refX="2.5" refY="2" orient="auto">
-          <polygon points="0 0, 4 2, 0 4" fill="#00e5ff" />
-        </marker>
-      </defs>
-      <g id="arrows-group"></g>
-    </svg>
+  <div class="stage">
+    <div class="eval-bar" id="eval-bar">
+      <div class="eval-label top" id="eval-top">0.0</div>
+      <div class="eval-fill-white" id="eval-fill"></div>
+      <div class="eval-label bottom" id="eval-bottom">0.0</div>
+    </div>
+
+    <div class="board-container">
+      <div class="board-wrap" id="board"></div>
+      <svg id="arrow-layer" viewBox="0 0 800 800" preserveAspectRatio="none">
+        <defs>
+          <marker id="arrow-best" markerWidth="4" markerHeight="4" refX="2.4" refY="2" orient="auto">
+            <polygon points="0 0, 4 2, 0 4" fill="#15803d" />
+          </marker>
+          <marker id="arrow-reply" markerWidth="4" markerHeight="4" refX="2.4" refY="2" orient="auto">
+            <polygon points="0 0, 4 2, 0 4" fill="#0284c7" />
+          </marker>
+        </defs>
+        <g id="arrows-group"></g>
+      </svg>
+    </div>
   </div>
 
   <div class="controls">
     <button class="active" id="btn-arrows">Arrows: ON</button>
     <button id="btn-undo">Undo Move</button>
     <button id="btn-flip">Flip Board</button>
-    <button id="btn-reset">Reset</button>
+    <button id="btn-reset">New Board</button>
   </div>
 
   <div class="panel">
     <div class="metrics">
-      <span>Eval: <strong id="eval-score">0.00</strong></span>
-      <span>Depth: <strong id="search-depth">-</strong></span>
-      <span>Nodes: <strong id="node-count">0</strong></span>
+      <span>Advantage: <strong id="eval-score">+0.25</strong></span>
+      <span>Depth: <strong id="search-depth">Book</strong></span>
+      <span>Nodes: <strong id="node-count">1</strong></span>
     </div>
     <div class="legend">
-      <span><i class="dot-green"></i> Best Move</span>
-      <span><i class="dot-cyan"></i> Expected Reply</span>
+      <span><i class="dot-best"></i> Suggested Best Move</span>
+      <span><i class="dot-reply"></i> Opponent's Expected Reply</span>
     </div>
-    <div class="best-line" id="pv-line">Calculating best move...</div>
+    <div class="best-line" id="pv-line">Analyzing position...</div>
     <ul class="reasons" id="reasons-list"></ul>
   </div>
 
   <script type="module">
     import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm";
 
-    const UNICODE_PIECES = {
-      wp: "♙", wn: "♘", wb: "♗", wr: "♖", wq: "♕", wk: "♔",
-      bp: "♟", bn: "♞", bb: "♝", br: "♜", bq: "♛", bk: "♚",
+    // Crisp Standard Staunton Tournament SVG Pieces (Wikimedia Commons Cburnett set)
+    const PIECE_SVGS = {
+      wp: "https://upload.wikimedia.org/wikipedia/commons/4/45/Chess_plt45.svg",
+      wn: "https://upload.wikimedia.org/wikipedia/commons/7/70/Chess_nlt45.svg",
+      wb: "https://upload.wikimedia.org/wikipedia/commons/b/b1/Chess_blt45.svg",
+      wr: "https://upload.wikimedia.org/wikipedia/commons/7/72/Chess_rlt45.svg",
+      wq: "https://upload.wikimedia.org/wikipedia/commons/1/15/Chess_qlt45.svg",
+      wk: "https://upload.wikimedia.org/wikipedia/commons/4/42/Chess_klt45.svg",
+      bp: "https://upload.wikimedia.org/wikipedia/commons/c/c7/Chess_pdt45.svg",
+      bn: "https://upload.wikimedia.org/wikipedia/commons/e/ef/Chess_ndt45.svg",
+      bb: "https://upload.wikimedia.org/wikipedia/commons/9/98/Chess_bdt45.svg",
+      br: "https://upload.wikimedia.org/wikipedia/commons/f/ff/Chess_rdt45.svg",
+      bq: "https://upload.wikimedia.org/wikipedia/commons/4/47/Chess_qdt45.svg",
+      bk: "https://upload.wikimedia.org/wikipedia/commons/f/f0/Chess_kdt45.svg",
     };
 
     const PIECE_VALUES = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
@@ -280,22 +356,22 @@
 
     const OPENING_BOOK = {
       "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -": [
-        { lan: "e2e4", weight: 45, eco: "B00", name: "King's Pawn Opening", reason: "Claims central space and opens lines for the queen and light-squared bishop." },
-        { lan: "d2d4", weight: 40, eco: "D00", name: "Queen's Pawn Opening", reason: "Controls the center immediately with a protected pawn." },
-        { lan: "c2c4", weight: 10, eco: "A10", name: "English Opening", reason: "Fights for the d5 square from the flank in hypermodern style." },
+        { lan: "e2e4", weight: 50, eco: "B00", name: "King's Pawn Opening", reason: "Claims central space and opens diagonals for the queen and bishop." },
+        { lan: "d2d4", weight: 40, eco: "D00", name: "Queen's Pawn Opening", reason: "Controls the center immediately with a defended pawn." },
+        { lan: "c2c4", weight: 10, eco: "A10", name: "English Opening", reason: "Controls d5 from the flank." },
       ],
       "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -": [
-        { lan: "c7c5", weight: 40, eco: "B20", name: "Sicilian Defense", reason: "Asymmetrically fights for d4 and creates counterattacking chances." },
-        { lan: "e7e5", weight: 35, eco: "C20", name: "Open Game", reason: "Meets White's central claim head-on and opens diagonals." },
-        { lan: "e7e6", weight: 15, eco: "C00", name: "French Defense", reason: "Prepares a solid ...d5 counterstrike in the center." },
-        { lan: "c7c6", weight: 10, eco: "B10", name: "Caro-Kann Defense", reason: "Supports ...d5 without blocking the light-squared bishop." },
+        { lan: "c7c5", weight: 45, eco: "B20", name: "Sicilian Defense", reason: "Fights asymmetrically for d4 and creates strong counterattacking play." },
+        { lan: "e7e5", weight: 35, eco: "C20", name: "Open Game", reason: "Matches White's central claim directly." },
+        { lan: "e7e6", weight: 10, eco: "C00", name: "French Defense", reason: "Prepares a solid ...d5 counterstrike." },
+        { lan: "c7c6", weight: 10, eco: "B10", name: "Caro-Kann Defense", reason: "Supports ...d5 without trapping the light-squared bishop." },
       ],
       "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -": [
-        { lan: "g1f3", weight: 85, eco: "C40", name: "King's Knight Opening", reason: "Develops a minor piece and attacks Black's e5 pawn." },
+        { lan: "g1f3", weight: 85, eco: "C40", name: "King's Knight Opening", reason: "Develops a knight and attacks Black's undefended e5 pawn." },
         { lan: "f1c4", weight: 15, eco: "C23", name: "Bishop's Opening", reason: "Targets the vulnerable f7 square immediately." },
       ],
       "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq -": [
-        { lan: "b8c6", weight: 80, eco: "C44", name: "King's Knight Game", reason: "Defends the e5 pawn cleanly while developing toward the center." },
+        { lan: "b8c6", weight: 80, eco: "C44", name: "King's Knight Game", reason: "Defends e5 cleanly while developing toward the center." },
         { lan: "g8f6", weight: 20, eco: "C42", name: "Petrov's Defense", reason: "Counterattacks White's e4 pawn immediately." },
       ],
       "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq -": [
@@ -303,13 +379,8 @@
         { lan: "f1c4", weight: 35, eco: "C50", name: "Italian Game", reason: "Aims directly at f7 and builds classical central control." },
         { lan: "d2d4", weight: 15, eco: "C45", name: "Scotch Game", reason: "Immediately challenges Black's center." },
       ],
-      "r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq -": [
-        { lan: "a7a6", weight: 70, eco: "C68", name: "Ruy Lopez: Morphy Defense", reason: "Questions the bishop immediately and prepares ...b5." },
-        { lan: "g8f6", weight: 30, eco: "C65", name: "Ruy Lopez: Berlin Defense", reason: "Develops a piece with tempo against e4." },
-      ],
       "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -": [
-        { lan: "g1f3", weight: 80, eco: "B27", name: "Open Sicilian", reason: "Prepares d4 to open the center with a lead in development." },
-        { lan: "c2c3", weight: 20, eco: "B22", name: "Sicilian: Alapin", reason: "Supports a full d4 pawn center." },
+        { lan: "g1f3", weight: 85, eco: "B27", name: "Open Sicilian", reason: "Prepares d4 to open the center with a lead in development." },
       ],
       "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq -": [
         { lan: "d7d5", weight: 55, eco: "D06", name: "Queen's Pawn Game", reason: "Establishes an equal foothold in the center." },
@@ -331,29 +402,22 @@
 
     const transpositionTable = new Map();
 
-    function getPosKey(game) {
-      return game.fen().split(" ").slice(0, 4).join(" ");
+    function getPosKey(g) {
+      return g.fen().split(" ").slice(0, 4).join(" ");
     }
 
-    function lookupBook(game) {
-      const entries = OPENING_BOOK[getPosKey(game)];
+    function lookupBook(g) {
+      const entries = OPENING_BOOK[getPosKey(g)];
       if (!entries) return null;
-      const legal = game.moves({ verbose: true });
+      const legal = g.moves({ verbose: true });
       const valid = entries
         .map((e) => ({ ...e, moveObj: legal.find((m) => m.lan === e.lan) }))
         .filter((e) => e.moveObj);
       if (!valid.length) return null;
 
-      const total = valid.reduce((s, e) => s + e.weight, 0);
-      let roll = Math.random() * total;
-      let chosen = valid[0];
-      for (const e of valid) {
-        roll -= e.weight;
-        if (roll <= 0) { chosen = e; break; }
-      }
-
-      // Check if opponent also has a book reply so we can show the cyan reply arrow
-      const sim = new Chess(game.fen());
+      // Pick highest-weighted book move consistently for clear guidance
+      const chosen = valid[0];
+      const sim = new Chess(g.fen());
       sim.move(chosen.moveObj);
       const replyEntries = OPENING_BOOK[getPosKey(sim)];
       let replyMove = null;
@@ -373,12 +437,12 @@
       };
     }
 
-    function evaluateDetailed(game) {
-      if (game.isCheckmate()) return { total: -99999, material: -99999, positional: 0 };
-      if (game.isDraw()) return { total: 0, material: 0, positional: 0 };
+    function evaluateDetailed(g) {
+      if (g.isCheckmate()) return { total: -99999, material: -99999, positional: 0 };
+      if (g.isDraw()) return { total: 0, material: 0, positional: 0 };
 
       let material = 0, positional = 0, wb = 0, bb = 0;
-      const board = game.board();
+      const board = g.board();
       for (let r = 0; r < 8; r++) {
         for (let c = 0; c < 8; c++) {
           const p = board[r][c];
@@ -398,7 +462,7 @@
       }
       if (wb >= 2) positional += 30;
       if (bb >= 2) positional -= 30;
-      const sign = game.turn() === "w" ? 1 : -1;
+      const sign = g.turn() === "w" ? 1 : -1;
       return { total: (material + positional) * sign, material: material * sign, positional: positional * sign };
     }
 
@@ -411,24 +475,24 @@
       return s;
     }
 
-    function getOrderedMoves(game, pvLan = null, noisyOnly = false) {
-      let moves = game.moves({ verbose: true });
+    function getOrderedMoves(g, pvLan = null, noisyOnly = false) {
+      let moves = g.moves({ verbose: true });
       if (noisyOnly) moves = moves.filter((m) => m.captured || m.promotion);
       moves.sort((a, b) => scoreMove(b, pvLan) - scoreMove(a, pvLan));
       return moves;
     }
 
-    function quiesce(game, alpha, beta, ctx) {
+    function quiesce(g, alpha, beta, ctx) {
       ctx.nodes++;
       if ((ctx.nodes & 1023) === 0 && performance.now() >= ctx.deadline) { ctx.aborted = true; return 0; }
-      const standPat = evaluateDetailed(game).total;
+      const standPat = evaluateDetailed(g).total;
       if (standPat >= beta) return beta;
       if (standPat > alpha) alpha = standPat;
 
-      for (const m of getOrderedMoves(game, null, true)) {
-        game.move(m);
-        const score = -quiesce(game, -beta, -alpha, ctx);
-        game.undo();
+      for (const m of getOrderedMoves(g, null, true)) {
+        g.move(m);
+        const score = -quiesce(g, -beta, -alpha, ctx);
+        g.undo();
         if (ctx.aborted) return 0;
         if (score >= beta) return beta;
         if (score > alpha) alpha = score;
@@ -436,30 +500,30 @@
       return alpha;
     }
 
-    function negamax(game, depth, alpha, beta, ply, ctx) {
+    function negamax(g, depth, alpha, beta, ply, ctx) {
       ctx.nodes++;
       if ((ctx.nodes & 1023) === 0 && performance.now() >= ctx.deadline) { ctx.aborted = true; return { score: 0, pv: [] }; }
-      if (ply > 0 && (game.isDraw() || game.isThreefoldRepetition())) return { score: 0, pv: [] };
+      if (ply > 0 && (g.isDraw() || g.isThreefoldRepetition())) return { score: 0, pv: [] };
 
-      const key = getPosKey(game);
+      const key = getPosKey(g);
       const tt = transpositionTable.get(key);
       const ttLan = tt ? tt.bestLan : null;
       if (tt && tt.depth >= depth && ply > 0 && tt.flag === 0) return { score: tt.score, pv: tt.pv };
 
-      if (depth <= 0 || game.isGameOver()) {
-        if (game.isCheckmate()) return { score: -99999 + ply, pv: [] };
-        if (game.isDraw()) return { score: 0, pv: [] };
-        return { score: quiesce(game, alpha, beta, ctx), pv: [] };
+      if (depth <= 0 || g.isGameOver()) {
+        if (g.isCheckmate()) return { score: -99999 + ply, pv: [] };
+        if (g.isDraw()) return { score: 0, pv: [] };
+        return { score: quiesce(g, alpha, beta, ctx), pv: [] };
       }
 
       let maxEval = -100000, bestPv = [], bestLan = null;
       const alphaOrig = alpha;
 
-      for (const m of getOrderedMoves(game, ttLan, false)) {
-        game.move(m);
-        const child = negamax(game, depth - 1, -beta, -alpha, ply + 1, ctx);
+      for (const m of getOrderedMoves(g, ttLan, false)) {
+        g.move(m);
+        const child = negamax(g, depth - 1, -beta, -alpha, ply + 1, ctx);
         const sc = -child.score;
-        game.undo();
+        g.undo();
         if (ctx.aborted) return { score: 0, pv: [] };
 
         if (sc > maxEval) { maxEval = sc; bestPv = [m, ...child.pv]; bestLan = m.lan; }
@@ -476,16 +540,16 @@
       return { score: maxEval, pv: bestPv };
     }
 
-    function analyzePosition(game, maxDepth = 4, timeMs = 650) {
-      const book = lookupBook(game);
+    function analyzePosition(g, maxDepth = 4, timeMs = 550) {
+      const book = lookupBook(g);
       if (book) return book;
 
-      const baseline = evaluateDetailed(game);
+      const baseline = evaluateDetailed(g);
       const ctx = { nodes: 0, deadline: performance.now() + timeMs, aborted: false };
       let bestRes = null, completedDepth = 1;
 
       for (let d = 1; d <= maxDepth; d++) {
-        const res = negamax(game, d, -100000, 100000, 0, ctx);
+        const res = negamax(g, d, -100000, 100000, 0, ctx);
         if (ctx.aborted && bestRes) break;
         if (res.pv.length) { bestRes = res; completedDepth = d; }
         if (Math.abs(res.score) >= 90000 || performance.now() >= ctx.deadline) break;
@@ -495,8 +559,8 @@
       const bestMove = bestRes.pv[0];
       const replyMove = bestRes.pv.length > 1 ? bestRes.pv[1] : null;
 
-      const sim = new Chess(game.fen());
-      const rootColor = game.turn();
+      const sim = new Chess(g.fen());
+      const rootColor = g.turn();
       for (const m of bestRes.pv) sim.move(m);
 
       const endEval = evaluateDetailed(sim);
@@ -515,7 +579,7 @@
         if (["d4", "e4", "d5", "e5"].includes(bestMove.to)) reasons.push(`Claims key central control on ${bestMove.to}.`);
         else if (posDelta > 0) reasons.push(`Improves ${PIECE_NAMES[bestMove.piece]} mobility (+${posDelta} positional pts).`);
       }
-      if (!reasons.length) reasons.push(`Maintains balanced piece coordination and denies counterplay.`);
+      if (!reasons.length) reasons.push(`Maintains solid piece coordination and denies counterplay.`);
 
       return {
         bestMove,
@@ -528,7 +592,7 @@
       };
     }
 
-    // UI & Arrow Drawing State
+    // State (Zero AI auto-play: you play BOTH sides)
     const game = new Chess();
     let boardOrientation = "w";
     let showArrows = true;
@@ -540,34 +604,60 @@
     const boardEl = document.getElementById("board");
     const arrowsGroup = document.getElementById("arrows-group");
     const statusEl = document.getElementById("status");
-    const evalEl = document.getElementById("eval-score");
+    const evalBarEl = document.getElementById("eval-bar");
+    const evalFillEl = document.getElementById("eval-fill");
+    const evalTopEl = document.getElementById("eval-top");
+    const evalBottomEl = document.getElementById("eval-bottom");
+    const evalScoreEl = document.getElementById("eval-score");
     const depthEl = document.getElementById("search-depth");
     const nodesEl = document.getElementById("node-count");
     const pvEl = document.getElementById("pv-line");
     const reasonsEl = document.getElementById("reasons-list");
 
+    function updateEvalBar(whiteCp, pvLen = 1) {
+      let winPct = 50;
+      let labelText = "0.0";
+
+      if (Math.abs(whiteCp) >= 90000) {
+        const mateIn = Math.max(1, Math.ceil(pvLen / 2));
+        winPct = whiteCp > 0 ? 100 : 0;
+        labelText = `M${mateIn}`;
+      } else {
+        // Standard sigmoid win-probability curve used by Lichess/Chess.com eval bars
+        winPct = 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * whiteCp)) - 1);
+        winPct = Math.max(4, Math.min(96, winPct));
+        labelText = (Math.abs(whiteCp) / 100).toFixed(1);
+      }
+
+      evalFillEl.style.height = `${winPct}%`;
+      if (boardOrientation === "w") {
+        evalBarEl.classList.remove("flipped");
+        evalTopEl.textContent = whiteCp < 0 ? labelText : "";
+        evalBottomEl.textContent = whiteCp >= 0 ? labelText : "";
+      } else {
+        evalBarEl.classList.add("flipped");
+        evalTopEl.textContent = whiteCp >= 0 ? labelText : "";
+        evalBottomEl.textContent = whiteCp < 0 ? labelText : "";
+      }
+    }
+
     function squareToCoords(sqName) {
-      const file = sqName.charCodeAt(0) - 97; // 0..7
-      const rank = parseInt(sqName[1], 10) - 1; // 0..7
+      const file = sqName.charCodeAt(0) - 97;
+      const rank = parseInt(sqName[1], 10) - 1;
       const col = boardOrientation === "w" ? file : 7 - file;
       const row = boardOrientation === "w" ? 7 - rank : rank;
-      return {
-        x: col * 100 + 50,
-        y: row * 100 + 50,
-      };
+      return { x: col * 100 + 50, y: row * 100 + 50 };
     }
 
     function drawArrow(fromSq, toSq, color, markerId, isDashed = false) {
       const start = squareToCoords(fromSq);
       const end = squareToCoords(toSq);
-
-      // Shorten arrow slightly so arrowhead lands cleanly inside the target square
       const dx = end.x - start.x;
       const dy = end.y - start.y;
       const len = Math.hypot(dx, dy);
       if (len === 0) return;
 
-      const shorten = 22;
+      const shorten = 24;
       const endX = end.x - (dx / len) * shorten;
       const endY = end.y - (dy / len) * shorten;
 
@@ -577,13 +667,11 @@
       line.setAttribute("x2", endX);
       line.setAttribute("y2", endY);
       line.setAttribute("stroke", color);
-      line.setAttribute("stroke-width", isDashed ? "10" : "14");
+      line.setAttribute("stroke-width", isDashed ? "11" : "15");
       line.setAttribute("stroke-linecap", "round");
-      line.setAttribute("opacity", isDashed ? "0.75" : "0.92");
+      line.setAttribute("opacity", isDashed ? "0.8" : "0.92");
       line.setAttribute("marker-end", `url(#${markerId})`);
-      if (isDashed) {
-        line.setAttribute("stroke-dasharray", "16 14");
-      }
+      if (isDashed) line.setAttribute("stroke-dasharray", "16 14");
       arrowsGroup.appendChild(line);
     }
 
@@ -592,22 +680,10 @@
       if (!showArrows || !currentAnalysis || game.isGameOver()) return;
 
       if (currentAnalysis.bestMove) {
-        drawArrow(
-          currentAnalysis.bestMove.from,
-          currentAnalysis.bestMove.to,
-          "#00ff88",
-          "arrowhead-best",
-          false
-        );
+        drawArrow(currentAnalysis.bestMove.from, currentAnalysis.bestMove.to, "#15803d", "arrow-best", false);
       }
       if (currentAnalysis.replyMove) {
-        drawArrow(
-          currentAnalysis.replyMove.from,
-          currentAnalysis.replyMove.to,
-          "#00e5ff",
-          "arrowhead-reply",
-          true
-        );
+        drawArrow(currentAnalysis.replyMove.from, currentAnalysis.replyMove.to, "#0284c7", "arrow-reply", true);
       }
     }
 
@@ -617,75 +693,103 @@
       const rows = boardOrientation === "w" ? [0,1,2,3,4,5,6,7] : [7,6,5,4,3,2,1,0];
       const cols = boardOrientation === "w" ? [0,1,2,3,4,5,6,7] : [7,6,5,4,3,2,1,0];
 
-      for (const r of rows) {
-        for (const c of cols) {
+      rows.forEach((r, visualRow) => {
+        cols.forEach((c, visualCol) => {
           const sqName = "abcdefgh"[c] + (8 - r);
           const sqDiv = document.createElement("div");
           sqDiv.className = `sq ${(r + c) % 2 === 0 ? "light" : "dark"}`;
           if (selectedSq === sqName) sqDiv.classList.add("selected");
           if (lastMove && (lastMove.from === sqName || lastMove.to === sqName)) sqDiv.classList.add("last-move");
-          if (legalTargets.includes(sqName)) sqDiv.classList.add("legal");
 
           const piece = board[r][c];
+          if (legalTargets.includes(sqName)) {
+            sqDiv.classList.add("legal");
+            if (piece) sqDiv.classList.add("has-piece");
+          }
+
+          if (visualCol === 0) {
+            const rankSpan = document.createElement("span");
+            rankSpan.className = "coord-rank";
+            rankSpan.textContent = 8 - r;
+            sqDiv.appendChild(rankSpan);
+          }
+          if (visualRow === 7) {
+            const fileSpan = document.createElement("span");
+            fileSpan.className = "coord-file";
+            fileSpan.textContent = "abcdefgh"[c];
+            sqDiv.appendChild(fileSpan);
+          }
+
           if (piece) {
-            const span = document.createElement("span");
-            span.className = piece.color === "w" ? "piece-w" : "piece-b";
-            span.textContent = UNICODE_PIECES[piece.color + piece.type];
-            sqDiv.appendChild(span);
+            const img = document.createElement("img");
+            img.className = "piece";
+            img.src = PIECE_SVGS[piece.color + piece.type];
+            img.alt = piece.color + piece.type;
+            sqDiv.appendChild(img);
           }
 
           sqDiv.addEventListener("click", () => onSquareClick(sqName));
           boardEl.appendChild(sqDiv);
-        }
-      }
-      updateStatus();
-      renderArrows();
-    }
+        });
+      });
 
-    function updateStatus() {
       if (game.isCheckmate()) {
         statusEl.textContent = `Checkmate! ${game.turn() === "w" ? "Black" : "White"} Wins`;
       } else if (game.isDraw()) {
         statusEl.textContent = "Draw Game";
       } else {
-        const side = game.turn() === "w" ? "White" : "Black";
-        statusEl.textContent = `${side} to Move`;
+        statusEl.textContent = `${game.turn() === "w" ? "White" : "Black"} to Move`;
       }
+
+      renderArrows();
     }
 
     function runLiveAnalysis() {
       if (game.isGameOver()) {
         currentAnalysis = null;
+        if (game.isCheckmate()) {
+          const winnerCp = game.turn() === "w" ? -99999 : 99999;
+          updateEvalBar(winnerCp, 1);
+          evalScoreEl.textContent = game.turn() === "w" ? "-M0" : "+M0";
+        } else {
+          updateEvalBar(0);
+          evalScoreEl.textContent = "0.00";
+        }
         pvEl.textContent = "Game Over";
         reasonsEl.innerHTML = "";
         renderArrows();
         return;
       }
 
-      setTimeout(() => {
-        const analysis = analyzePosition(game, 4, 650);
-        currentAnalysis = analysis;
-        if (analysis) {
-          const whitePerspective = game.turn() === "w" ? analysis.scoreCp : -analysis.scoreCp;
-          evalEl.textContent = (whitePerspective >= 0 ? "+" : "") + (whitePerspective / 100).toFixed(2);
-          depthEl.textContent = analysis.depth === 0 ? "Book" : analysis.depth;
-          nodesEl.textContent = analysis.nodes.toLocaleString();
-          pvEl.textContent = `Best: ${analysis.bestMove.san}  |  Line: ${analysis.pv.join(" ")}`;
-          reasonsEl.innerHTML = analysis.reasons.map((r) => `<li>${r}</li>`).join("");
+      // Compute synchronously on startup and right after each move so arrows appear immediately
+      const analysis = analyzePosition(game, 4, 450);
+      currentAnalysis = analysis;
+      if (analysis) {
+        const whiteCp = game.turn() === "w" ? analysis.scoreCp : -analysis.scoreCp;
+        updateEvalBar(whiteCp, analysis.pv.length);
+
+        if (Math.abs(whiteCp) >= 90000) {
+          const m = Math.max(1, Math.ceil(analysis.pv.length / 2));
+          evalScoreEl.textContent = `${whiteCp > 0 ? "+" : "-"}M${m}`;
+        } else {
+          evalScoreEl.textContent = (whiteCp >= 0 ? "+" : "") + (whiteCp / 100).toFixed(2);
         }
-        renderArrows();
-      }, 25);
+
+        depthEl.textContent = analysis.depth === 0 ? "Book" : analysis.depth;
+        nodesEl.textContent = analysis.nodes.toLocaleString();
+        pvEl.textContent = `Best: ${analysis.bestMove.san}  |  Line: ${analysis.pv.join(" ")}`;
+        reasonsEl.innerHTML = analysis.reasons.map((r) => `<li>${r}</li>`).join("");
+      }
+      renderArrows();
     }
 
     function onSquareClick(sq) {
       if (game.isGameOver()) return;
 
-      // Move whichever side's turn it currently is (White OR Black)
       if (selectedSq && legalTargets.includes(sq)) {
         lastMove = game.move({ from: selectedSq, to: sq, promotion: "q" });
         selectedSq = null;
         legalTargets = [];
-        currentAnalysis = null;
         renderBoard();
         runLiveAnalysis();
         return;
@@ -714,7 +818,6 @@
       selectedSq = null;
       legalTargets = [];
       lastMove = null;
-      currentAnalysis = null;
       renderBoard();
       runLiveAnalysis();
     });
@@ -722,6 +825,10 @@
     document.getElementById("btn-flip").addEventListener("click", () => {
       boardOrientation = boardOrientation === "w" ? "b" : "w";
       renderBoard();
+      if (currentAnalysis) {
+        const whiteCp = game.turn() === "w" ? currentAnalysis.scoreCp : -currentAnalysis.scoreCp;
+        updateEvalBar(whiteCp, currentAnalysis.pv.length);
+      }
     });
 
     document.getElementById("btn-reset").addEventListener("click", () => {
@@ -729,7 +836,6 @@
       selectedSq = null;
       legalTargets = [];
       lastMove = null;
-      currentAnalysis = null;
       renderBoard();
       runLiveAnalysis();
     });
