@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>JSNegamax Pro — Chess Engine & Analyzer</title>
+  <title>JSNegamax Pro — Analysis & Arrow Overlay</title>
   <style>
     :root {
       --bg: #0b0f17;
@@ -11,13 +11,13 @@
       --border: #1f2b3e;
       --accent: #00e5ff;
       --accent-dim: rgba(0, 229, 255, 0.15);
+      --green: #00ff88;
       --text: #e6edf3;
       --muted: #8b949e;
       --sq-light: #2b384e;
       --sq-dark: #182130;
       --sq-selected: rgba(0, 229, 255, 0.45);
       --sq-last: rgba(0, 229, 255, 0.22);
-      --sq-hint: rgba(0, 255, 136, 0.45);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -62,18 +62,33 @@
       font-weight: 600;
     }
 
-    .board-wrap {
+    .board-container {
+      position: relative;
       width: 100%;
       max-width: 440px;
       aspect-ratio: 1 / 1;
-      display: grid;
-      grid-template-columns: repeat(8, 1fr);
-      grid-template-rows: repeat(8, 1fr);
       border: 2px solid var(--border);
       border-radius: 10px;
       overflow: hidden;
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
       touch-action: manipulation;
+    }
+
+    .board-wrap {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+    }
+
+    #arrow-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 10;
     }
 
     .sq {
@@ -84,14 +99,12 @@
       cursor: pointer;
       user-select: none;
       position: relative;
-      transition: background 0.12s;
     }
 
     .sq.light { background: var(--sq-light); }
     .sq.dark { background: var(--sq-dark); }
     .sq.last-move { box-shadow: inset 0 0 0 999px var(--sq-last); }
     .sq.selected { box-shadow: inset 0 0 0 999px var(--sq-selected); }
-    .sq.best-hint { box-shadow: inset 0 0 0 3px #00ff88; }
 
     .sq.legal::after {
       content: "";
@@ -126,17 +139,12 @@
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 10px 6px;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       font-weight: 600;
       cursor: pointer;
     }
 
-    button:active {
-      border-color: var(--accent);
-      color: var(--accent);
-    }
-
-    button.primary {
+    button.active {
       background: var(--accent-dim);
       border-color: var(--accent);
       color: var(--accent);
@@ -167,10 +175,39 @@
       color: var(--accent);
     }
 
+    .legend {
+      display: flex;
+      gap: 14px;
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
+    .legend span {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .dot-green {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--green);
+      display: inline-block;
+    }
+
+    .dot-cyan {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: inline-block;
+    }
+
     .best-line {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 0.82rem;
-      color: #00ff88;
+      color: var(--green);
     }
 
     .reasons {
@@ -191,16 +228,29 @@
 <body>
   <header>
     <div class="title">JSNEGAMAX PRO</div>
-    <div class="status-badge" id="status">Your Turn (White)</div>
+    <div class="status-badge" id="status">White to Move</div>
   </header>
 
-  <div class="board-wrap" id="board"></div>
+  <div class="board-container">
+    <div class="board-wrap" id="board"></div>
+    <svg id="arrow-layer" viewBox="0 0 800 800" preserveAspectRatio="none">
+      <defs>
+        <marker id="arrowhead-best" markerWidth="4" markerHeight="4" refX="2.5" refY="2" orient="auto">
+          <polygon points="0 0, 4 2, 0 4" fill="#00ff88" />
+        </marker>
+        <marker id="arrowhead-reply" markerWidth="4" markerHeight="4" refX="2.5" refY="2" orient="auto">
+          <polygon points="0 0, 4 2, 0 4" fill="#00e5ff" />
+        </marker>
+      </defs>
+      <g id="arrows-group"></g>
+    </svg>
+  </div>
 
   <div class="controls">
-    <button class="primary" id="btn-best">Best Move</button>
-    <button id="btn-undo">Undo</button>
-    <button id="btn-flip">Flip Side</button>
-    <button id="btn-reset">New Game</button>
+    <button class="active" id="btn-arrows">Arrows: ON</button>
+    <button id="btn-undo">Undo Move</button>
+    <button id="btn-flip">Flip Board</button>
+    <button id="btn-reset">Reset</button>
   </div>
 
   <div class="panel">
@@ -209,10 +259,12 @@
       <span>Depth: <strong id="search-depth">-</strong></span>
       <span>Nodes: <strong id="node-count">0</strong></span>
     </div>
-    <div class="best-line" id="pv-line">Tap "Best Move" or make a move to analyze.</div>
-    <ul class="reasons" id="reasons-list">
-      <li>Engine ready with ECO Opening Book + Quiescence Search.</li>
-    </ul>
+    <div class="legend">
+      <span><i class="dot-green"></i> Best Move</span>
+      <span><i class="dot-cyan"></i> Expected Reply</span>
+    </div>
+    <div class="best-line" id="pv-line">Calculating best move...</div>
+    <ul class="reasons" id="reasons-list"></ul>
   </div>
 
   <script type="module">
@@ -300,12 +352,23 @@
         if (roll <= 0) { chosen = e; break; }
       }
 
+      // Check if opponent also has a book reply so we can show the cyan reply arrow
+      const sim = new Chess(game.fen());
+      sim.move(chosen.moveObj);
+      const replyEntries = OPENING_BOOK[getPosKey(sim)];
+      let replyMove = null;
+      if (replyEntries && replyEntries.length) {
+        const oppLegal = sim.moves({ verbose: true });
+        replyMove = oppLegal.find((m) => m.lan === replyEntries[0].lan) || null;
+      }
+
       return {
         bestMove: chosen.moveObj,
+        replyMove,
         scoreCp: 25,
         depth: 0,
         nodes: 1,
-        pv: [chosen.moveObj.san],
+        pv: replyMove ? [chosen.moveObj.san, replyMove.san] : [chosen.moveObj.san],
         reasons: [`Opening Book [${chosen.eco} ${chosen.name}]: ${chosen.reason}`],
       };
     }
@@ -413,7 +476,7 @@
       return { score: maxEval, pv: bestPv };
     }
 
-    function analyzePosition(game, maxDepth = 4, timeMs = 800) {
+    function analyzePosition(game, maxDepth = 4, timeMs = 650) {
       const book = lookupBook(game);
       if (book) return book;
 
@@ -430,6 +493,8 @@
 
       if (!bestRes || !bestRes.pv.length) return null;
       const bestMove = bestRes.pv[0];
+      const replyMove = bestRes.pv.length > 1 ? bestRes.pv[1] : null;
+
       const sim = new Chess(game.fen());
       const rootColor = game.turn();
       for (const m of bestRes.pv) sim.move(m);
@@ -454,6 +519,7 @@
 
       return {
         bestMove,
+        replyMove,
         scoreCp: bestRes.score,
         depth: completedDepth,
         nodes: ctx.nodes,
@@ -462,15 +528,17 @@
       };
     }
 
-    // UI State
+    // UI & Arrow Drawing State
     const game = new Chess();
-    let playerColor = "w";
+    let boardOrientation = "w";
+    let showArrows = true;
     let selectedSq = null;
     let legalTargets = [];
     let lastMove = null;
-    let hintMove = null;
+    let currentAnalysis = null;
 
     const boardEl = document.getElementById("board");
+    const arrowsGroup = document.getElementById("arrows-group");
     const statusEl = document.getElementById("status");
     const evalEl = document.getElementById("eval-score");
     const depthEl = document.getElementById("search-depth");
@@ -478,11 +546,76 @@
     const pvEl = document.getElementById("pv-line");
     const reasonsEl = document.getElementById("reasons-list");
 
+    function squareToCoords(sqName) {
+      const file = sqName.charCodeAt(0) - 97; // 0..7
+      const rank = parseInt(sqName[1], 10) - 1; // 0..7
+      const col = boardOrientation === "w" ? file : 7 - file;
+      const row = boardOrientation === "w" ? 7 - rank : rank;
+      return {
+        x: col * 100 + 50,
+        y: row * 100 + 50,
+      };
+    }
+
+    function drawArrow(fromSq, toSq, color, markerId, isDashed = false) {
+      const start = squareToCoords(fromSq);
+      const end = squareToCoords(toSq);
+
+      // Shorten arrow slightly so arrowhead lands cleanly inside the target square
+      const dx = end.x - start.x;
+      const dy = end.y - start.y;
+      const len = Math.hypot(dx, dy);
+      if (len === 0) return;
+
+      const shorten = 22;
+      const endX = end.x - (dx / len) * shorten;
+      const endY = end.y - (dy / len) * shorten;
+
+      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      line.setAttribute("x1", start.x);
+      line.setAttribute("y1", start.y);
+      line.setAttribute("x2", endX);
+      line.setAttribute("y2", endY);
+      line.setAttribute("stroke", color);
+      line.setAttribute("stroke-width", isDashed ? "10" : "14");
+      line.setAttribute("stroke-linecap", "round");
+      line.setAttribute("opacity", isDashed ? "0.75" : "0.92");
+      line.setAttribute("marker-end", `url(#${markerId})`);
+      if (isDashed) {
+        line.setAttribute("stroke-dasharray", "16 14");
+      }
+      arrowsGroup.appendChild(line);
+    }
+
+    function renderArrows() {
+      arrowsGroup.innerHTML = "";
+      if (!showArrows || !currentAnalysis || game.isGameOver()) return;
+
+      if (currentAnalysis.bestMove) {
+        drawArrow(
+          currentAnalysis.bestMove.from,
+          currentAnalysis.bestMove.to,
+          "#00ff88",
+          "arrowhead-best",
+          false
+        );
+      }
+      if (currentAnalysis.replyMove) {
+        drawArrow(
+          currentAnalysis.replyMove.from,
+          currentAnalysis.replyMove.to,
+          "#00e5ff",
+          "arrowhead-reply",
+          true
+        );
+      }
+    }
+
     function renderBoard() {
       boardEl.innerHTML = "";
       const board = game.board();
-      const rows = playerColor === "w" ? [0,1,2,3,4,5,6,7] : [7,6,5,4,3,2,1,0];
-      const cols = playerColor === "w" ? [0,1,2,3,4,5,6,7] : [7,6,5,4,3,2,1,0];
+      const rows = boardOrientation === "w" ? [0,1,2,3,4,5,6,7] : [7,6,5,4,3,2,1,0];
+      const cols = boardOrientation === "w" ? [0,1,2,3,4,5,6,7] : [7,6,5,4,3,2,1,0];
 
       for (const r of rows) {
         for (const c of cols) {
@@ -491,7 +624,6 @@
           sqDiv.className = `sq ${(r + c) % 2 === 0 ? "light" : "dark"}`;
           if (selectedSq === sqName) sqDiv.classList.add("selected");
           if (lastMove && (lastMove.from === sqName || lastMove.to === sqName)) sqDiv.classList.add("last-move");
-          if (hintMove && (hintMove.from === sqName || hintMove.to === sqName)) sqDiv.classList.add("best-hint");
           if (legalTargets.includes(sqName)) sqDiv.classList.add("legal");
 
           const piece = board[r][c];
@@ -507,6 +639,7 @@
         }
       }
       updateStatus();
+      renderArrows();
     }
 
     function updateStatus() {
@@ -516,49 +649,50 @@
         statusEl.textContent = "Draw Game";
       } else {
         const side = game.turn() === "w" ? "White" : "Black";
-        statusEl.textContent = game.turn() === playerColor ? `Your Turn (${side})` : `Engine Thinking...`;
+        statusEl.textContent = `${side} to Move`;
       }
     }
 
-    function displayAnalysis(analysis) {
-      if (!analysis) return;
-      const whitePerspective = game.turn() === "w" ? analysis.scoreCp : -analysis.scoreCp;
-      evalEl.textContent = (whitePerspective >= 0 ? "+" : "") + (whitePerspective / 100).toFixed(2);
-      depthEl.textContent = analysis.depth === 0 ? "Book" : analysis.depth;
-      nodesEl.textContent = analysis.nodes.toLocaleString();
-      pvEl.textContent = `Best: ${analysis.bestMove.san}  |  Line: ${analysis.pv.join(" ")}`;
-      reasonsEl.innerHTML = analysis.reasons.map((r) => `<li>${r}</li>`).join("");
-    }
+    function runLiveAnalysis() {
+      if (game.isGameOver()) {
+        currentAnalysis = null;
+        pvEl.textContent = "Game Over";
+        reasonsEl.innerHTML = "";
+        renderArrows();
+        return;
+      }
 
-    function triggerEngineMove() {
-      if (game.isGameOver() || game.turn() === playerColor) return;
-      updateStatus();
       setTimeout(() => {
-        const analysis = analyzePosition(game, 4, 750);
+        const analysis = analyzePosition(game, 4, 650);
+        currentAnalysis = analysis;
         if (analysis) {
-          displayAnalysis(analysis);
-          lastMove = game.move(analysis.bestMove);
-          hintMove = null;
-          renderBoard();
+          const whitePerspective = game.turn() === "w" ? analysis.scoreCp : -analysis.scoreCp;
+          evalEl.textContent = (whitePerspective >= 0 ? "+" : "") + (whitePerspective / 100).toFixed(2);
+          depthEl.textContent = analysis.depth === 0 ? "Book" : analysis.depth;
+          nodesEl.textContent = analysis.nodes.toLocaleString();
+          pvEl.textContent = `Best: ${analysis.bestMove.san}  |  Line: ${analysis.pv.join(" ")}`;
+          reasonsEl.innerHTML = analysis.reasons.map((r) => `<li>${r}</li>`).join("");
         }
-      }, 40);
+        renderArrows();
+      }, 25);
     }
 
     function onSquareClick(sq) {
-      if (game.isGameOver() || game.turn() !== playerColor) return;
+      if (game.isGameOver()) return;
 
+      // Move whichever side's turn it currently is (White OR Black)
       if (selectedSq && legalTargets.includes(sq)) {
         lastMove = game.move({ from: selectedSq, to: sq, promotion: "q" });
         selectedSq = null;
         legalTargets = [];
-        hintMove = null;
+        currentAnalysis = null;
         renderBoard();
-        triggerEngineMove();
+        runLiveAnalysis();
         return;
       }
 
       const piece = game.get(sq);
-      if (piece && piece.color === playerColor) {
+      if (piece && piece.color === game.turn()) {
         selectedSq = sq;
         legalTargets = game.moves({ square: sq, verbose: true }).map((m) => m.to);
       } else {
@@ -568,35 +702,26 @@
       renderBoard();
     }
 
-    document.getElementById("btn-best").addEventListener("click", () => {
-      if (game.isGameOver()) return;
-      statusEl.textContent = "Analyzing...";
-      setTimeout(() => {
-        const analysis = analyzePosition(game, 4, 900);
-        if (analysis) {
-          hintMove = analysis.bestMove;
-          displayAnalysis(analysis);
-          renderBoard();
-        }
-      }, 30);
+    document.getElementById("btn-arrows").addEventListener("click", (e) => {
+      showArrows = !showArrows;
+      e.target.textContent = showArrows ? "Arrows: ON" : "Arrows: OFF";
+      e.target.classList.toggle("active", showArrows);
+      renderArrows();
     });
 
     document.getElementById("btn-undo").addEventListener("click", () => {
       game.undo();
-      if (game.turn() !== playerColor) game.undo();
       selectedSq = null;
       legalTargets = [];
-      hintMove = null;
       lastMove = null;
+      currentAnalysis = null;
       renderBoard();
+      runLiveAnalysis();
     });
 
     document.getElementById("btn-flip").addEventListener("click", () => {
-      playerColor = playerColor === "w" ? "b" : "w";
-      selectedSq = null;
-      legalTargets = [];
+      boardOrientation = boardOrientation === "w" ? "b" : "w";
       renderBoard();
-      if (game.turn() !== playerColor) triggerEngineMove();
     });
 
     document.getElementById("btn-reset").addEventListener("click", () => {
@@ -604,13 +729,13 @@
       selectedSq = null;
       legalTargets = [];
       lastMove = null;
-      hintMove = null;
-      pvEl.textContent = 'Tap "Best Move" or make a move to analyze.';
-      reasonsEl.innerHTML = "<li>New game started.</li>";
+      currentAnalysis = null;
       renderBoard();
+      runLiveAnalysis();
     });
 
     renderBoard();
+    runLiveAnalysis();
   </script>
 </body>
 </html>
